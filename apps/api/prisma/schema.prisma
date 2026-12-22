@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Outcome {
+  passed
+  failed
+  error
+}
+
+model Project {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  targets   Target[]
+  suites    Suite[]
+  runs      Run[]
+}
+
+model Target {
+  id         String   @id @default(uuid()) @db.Uuid
+  projectId  String   @db.Uuid
+  project    Project  @relation(fields: [projectId], references: [id])
+  buildLabel String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  runs       Run[]
+}
+
+model Suite {
+  id        String         @id @default(uuid()) @db.Uuid
+  projectId String         @db.Uuid
+  project   Project        @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  versions  SuiteVersion[]
+}
+
+model SuiteVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  suiteId   String   @db.Uuid
+  suite     Suite    @relation(fields: [suiteId], references: [id])
+  version   Int
+  steps     Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  runs      Run[]
+
+  @@unique([suiteId, version])
+}
+
+model Run {
+  id             String       @id @default(uuid()) @db.Uuid
+  projectId      String       @db.Uuid
+  project        Project      @relation(fields: [projectId], references: [id])
+  suiteVersionId String       @db.Uuid
+  suiteVersion   SuiteVersion @relation(fields: [suiteVersionId], references: [id])
+  targetId       String       @db.Uuid
+  target         Target       @relation(fields: [targetId], references: [id])
+  buildLabel     String
+  expectedSteps  Json
+  outcome        Outcome
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  durationMs     Int
+  results        StepResult[]
+
+  @@index([projectId, createdAt])
+}
+
+model StepResult {
+  id        String   @id @default(uuid()) @db.Uuid
+  runId     String   @db.Uuid
+  run       Run      @relation(fields: [runId], references: [id])
+  position  Int
+  outcome   Outcome
+  expected  Json
+  observed  Json
+  error     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([runId, position])
+}
