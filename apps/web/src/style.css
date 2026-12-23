@@ -126,3 +126,23 @@ pre {
 [role="alert"] {
   color: #942c25;
 }
+
+.evidence {
+  display: block;
+  max-width: 100%;
+  border: 1px solid #d1d5db;
+  margin: 1rem 0;
+}
+
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 1rem;
+  font: inherit;
+}
+
+.status.skipped {
+  background: #e5e7eb;
+  color: #374151;
+}

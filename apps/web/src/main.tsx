@@ -16,7 +16,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { Project, Run } from "../../../packages/contracts/src/index.js";
+import {
+  isLegacySuite,
+  type Project,
+  type Run,
+  type Result,
+} from "../../../packages/contracts/src/index.js";
 import "./style.css";
 
 async function request<T>(path: string, body?: object): Promise<T> {
@@ -75,7 +80,9 @@ function ProjectPage() {
 
 function ProjectPanel({ project }: { project: Project }) {
   const [targetId, setTarget] = useState("");
-  const version = project.suites[0]?.versions[0];
+  const versions = project.suites[0]?.versions ?? [];
+  const [versionId, setVersionId] = useState(versions[0]?.id ?? "");
+  const version = versions.find((item) => item.id === versionId);
   const navigate = useNavigate();
   const client = useQueryClient();
   const history = useQuery({
@@ -96,11 +103,28 @@ function ProjectPanel({ project }: { project: Project }) {
       <h1>{project.name}</h1>
       <section className="card">
         <h2>Run checkout quote</h2>
+        <label htmlFor="version">Suite version</label>
+        <select
+          id="version"
+          disabled={run.isPending}
+          value={versionId}
+          onChange={(event) => setVersionId(event.target.value)}
+        >
+          {versions.map((item) => (
+            <option key={item.id} value={item.id}>
+              Version {item.version}
+            </option>
+          ))}
+        </select>
         {version ? (
           <p>
-            Suite version {version.version} · POST /api/quote · expected HTTP{" "}
-            {version.steps[0].expected.status},{" "}
-            {version.steps[0].expected.totalCents} cents
+            {isLegacySuite(version.steps)
+              ? "API quote · expected HTTP " +
+                version.steps[0].expected.status +
+                ", " +
+                version.steps[0].expected.totalCents +
+                " cents"
+              : version.steps.map((testCase) => testCase.name).join(" · ")}
           </p>
         ) : (
           <p>No approved suite version.</p>
@@ -150,7 +174,7 @@ function ProjectPanel({ project }: { project: Project }) {
     </>
   );
 }
-function Status({ outcome }: { outcome: Run["outcome"] }) {
+function Status({ outcome }: { outcome: Result["outcome"] }) {
   return <span className={`status ${outcome}`}>{outcome.toUpperCase()}</span>;
 }
 function RunPage() {
@@ -162,6 +186,7 @@ function RunPage() {
   if (query.isPending) return <p>Loading run…</p>;
   if (query.isError) return <p role="alert">{query.error.message}</p>;
   const run = query.data;
+  if (!isLegacySuite(run.expectedSteps)) return <SuiteReport run={run} />;
   return (
     <>
       <Link to={`/projects/${run.projectId}`}>← Project history</Link>
@@ -205,6 +230,156 @@ function RunPage() {
     </>
   );
 }
+function Screenshot({
+  runId,
+  artifactId,
+}: {
+  runId: string;
+  artifactId: string;
+}) {
+  const [missing, setMissing] = useState(false);
+  const url = "/api/runs/" + runId + "/artifacts/" + artifactId;
+  return missing ? (
+    <p>Screenshot unavailable or expired.</p>
+  ) : (
+    <a href={url} target="_blank" rel="noreferrer">
+      <img
+        className="evidence"
+        src={url}
+        alt="Browser failure screenshot"
+        onError={() => setMissing(true)}
+      />
+    </a>
+  );
+}
+
+function SuiteReport({ run }: { run: Run }) {
+  const [copied, setCopied] = useState("");
+  const cases = isLegacySuite(run.expectedSteps) ? [] : run.expectedSteps;
+  const report = [
+    run.buildLabel + " — " + run.outcome.toUpperCase(),
+    ...cases.flatMap((testCase, index) => [
+      testCase.name,
+      ...run.results
+        .filter((result) => result.casePosition === index)
+        .map(
+          (result) =>
+            (result.stepPosition ?? 0) +
+            1 +
+            ". " +
+            result.action +
+            " " +
+            result.outcome.toUpperCase() +
+            " | step: " +
+            JSON.stringify(testCase.steps[result.stepPosition ?? 0]) +
+            " | expected: " +
+            JSON.stringify(result.expected) +
+            " | observed: " +
+            JSON.stringify(result.observed) +
+            (result.error ? " | " + result.error : ""),
+        ),
+    ]),
+  ].join("\n");
+  return (
+    <>
+      <Link to={`/projects/${run.projectId}`}>← Project history</Link>
+      <h1>{run.buildLabel} report</h1>
+      <p>
+        <Status outcome={run.outcome} /> · {run.durationMs} ms ·{" "}
+        {new Date(run.createdAt).toLocaleString()}
+      </p>
+      {cases.map((testCase, index) => {
+        const results = run.results.filter(
+          (result) => result.casePosition === index,
+        );
+        const caseResult = run.cases?.find((item) => item.position === index);
+        const outcome =
+          caseResult?.outcome ??
+          results.find((result) => result.outcome === "error")?.outcome ??
+          results.find((result) => result.outcome === "failed")?.outcome ??
+          "passed";
+        const artifact = run.artifacts?.find(
+          (item) => item.casePosition === index,
+        );
+        const failure = results.find(
+          (item) => item.outcome === "failed" || item.outcome === "error",
+        );
+        return (
+          <section className="card" key={index}>
+            <h2>{testCase.name}</h2>
+            <p>
+              <Status outcome={outcome} /> ·{" "}
+              {caseResult?.durationMs ??
+                results.reduce(
+                  (total, result) => total + (result.durationMs ?? 0),
+                  0,
+                )}{" "}
+              ms
+            </p>
+            {failure && (
+              <p role="alert">
+                {failure.action}: {failure.error ?? "Assertion failed"} ·
+                Expected {JSON.stringify(failure.expected)} · Observed{" "}
+                {JSON.stringify(failure.observed)}
+              </p>
+            )}
+            <table>
+              <thead>
+                <tr>
+                  <th>Step</th>
+                  <th>Outcome</th>
+                  <th>Expected</th>
+                  <th>Observed</th>
+                  <th>Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.map((result) => (
+                  <tr key={result.position}>
+                    <td>
+                      {(result.stepPosition ?? 0) + 1}. {result.action}
+                    </td>
+                    <td>
+                      <Status outcome={result.outcome} />
+                    </td>
+                    <td>{JSON.stringify(result.expected)}</td>
+                    <td>{JSON.stringify(result.observed)}</td>
+                    <td>{result.durationMs} ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {artifact && <Screenshot runId={run.id} artifactId={artifact.id} />}
+            {testCase.kind === "browser" && failure && !artifact && (
+              <p>Screenshot unavailable.</p>
+            )}
+            <details>
+              <summary>Case snapshot</summary>
+              <pre>{JSON.stringify(testCase.steps, null, 2)}</pre>
+            </details>
+          </section>
+        );
+      })}
+      <section className="card">
+        <h2>Text report</h2>
+        <button
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(report);
+              setCopied("Copied");
+            } catch {
+              setCopied("Select and copy the report below.");
+            }
+          }}
+        >
+          Copy report
+        </button>{" "}
+        <span role="status">{copied}</span>
+        <textarea aria-label="Text report" readOnly value={report} rows={8} />
+      </section>
+    </>
+  );
+}
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
@@ -214,7 +389,7 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <header>
           <Link to="/projects">DeployLens</Link>
-          <span>API regression checks</span>
+          <span>Browser and API regression checks</span>
         </header>
         <main>
           <Routes>

@@ -1,4 +1,8 @@
-import { ids, demoStep } from "../../../packages/contracts/src/index.js";
+import {
+  ids,
+  demoStep,
+  demoCases,
+} from "../../../packages/contracts/src/index.js";
 import { db } from "./lib/prisma.js";
 
 try {
@@ -31,6 +35,16 @@ try {
         suiteId: ids.suite,
         version: 1,
         steps: [demoStep],
+      },
+    });
+    await tx.suiteVersion.upsert({
+      where: { id: ids.version2 },
+      update: {},
+      create: {
+        id: ids.version2,
+        suiteId: ids.suite,
+        version: 2,
+        steps: demoCases,
       },
     });
   });

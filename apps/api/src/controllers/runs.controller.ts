@@ -1,3 +1,4 @@
+import { readEvidence } from "../services/artifacts.service.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { runInput } from "../../../../packages/contracts/src/index.js";
@@ -35,4 +36,19 @@ export async function getRun(req: Request, res: Response) {
   }
 
   res.json(run);
+}
+
+export async function getArtifact(req: Request, res: Response) {
+  const run = uuid.safeParse(req.params.id);
+  const artifact = uuid.safeParse(req.params.artifactId);
+  if (!run.success || !artifact.success) {
+    res.status(400).json({ error: "Invalid artifact ID" });
+    return;
+  }
+  const bytes = await readEvidence(run.data, artifact.data);
+  if (!bytes) {
+    res.status(404).json({ error: "Screenshot unavailable" });
+    return;
+  }
+  res.set("Cache-Control", "no-store").type("png").send(bytes);
 }

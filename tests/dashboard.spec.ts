@@ -5,6 +5,7 @@ test("reports both quote outcomes and preserves run history", async ({
 }) => {
   await page.goto("/projects");
   await page.getByRole("link", { name: /Checkout demo/ }).click();
+  await page.getByLabel("Suite version").selectOption({ label: "Version 1" });
   const run = page.getByRole("button", { name: "Run check" });
   await expect(run).toBeDisabled();
 
@@ -19,6 +20,7 @@ test("reports both quote outcomes and preserves run history", async ({
   await expect(page.getByText("PASSED", { exact: true }).first()).toBeVisible();
 
   await page.getByRole("link", { name: /Project history/ }).click();
+  await page.getByLabel("Suite version").selectOption({ label: "Version 1" });
   await page.getByLabel("Approved target").selectOption({ label: "Build B" });
   await run.click();
   await expect(
@@ -44,5 +46,52 @@ test("reports both quote outcomes and preserves run history", async ({
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Build B FAILED/ }).first(),
+  ).toBeVisible();
+});
+
+test("reports independent browser and API failures with screenshot and text", async ({
+  page,
+}) => {
+  await page.goto("/projects");
+  await page.getByRole("link", { name: /Checkout demo/ }).click();
+  await expect(page.getByLabel("Suite version")).toHaveValue(
+    "10000000-0000-4000-8000-000000000006",
+  );
+  await page.getByLabel("Approved target").selectOption({ label: "Build B" });
+  await page.getByRole("button", { name: "Run check" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Build B report" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("heading", { name: "Browser checkout" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "API quote" })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "$20.00" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "2000" }),
+  ).toBeVisible();
+  const screenshot = page.getByRole("img", {
+    name: "Browser failure screenshot",
+  });
+  await expect(screenshot).toBeVisible();
+  await expect
+    .poll(() =>
+      screenshot.evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(page.getByLabel("Text report")).toHaveValue(
+    /Browser checkout[\s\S]*API quote[\s\S]*2000/,
+  );
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy report" }).click();
+  await expect(page.getByRole("status")).toHaveText("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "2000",
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Browser checkout" }),
   ).toBeVisible();
 });

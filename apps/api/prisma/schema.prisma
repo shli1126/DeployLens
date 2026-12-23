@@ -13,6 +13,13 @@ enum Outcome {
   error
 }
 
+enum StepOutcome {
+  passed
+  failed
+  error
+  skipped
+}
+
 model Project {
   id        String   @id @default(uuid()) @db.Uuid
   name      String
@@ -66,20 +73,49 @@ model Run {
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
   durationMs     Int
   results        StepResult[]
+  artifacts      Artifact[]
+  cases          CaseResult[]
 
   @@index([projectId, createdAt])
 }
 
 model StepResult {
-  id        String   @id @default(uuid()) @db.Uuid
-  runId     String   @db.Uuid
-  run       Run      @relation(fields: [runId], references: [id])
-  position  Int
-  outcome   Outcome
-  expected  Json
-  observed  Json
-  error     String?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id           String      @id @default(uuid()) @db.Uuid
+  runId        String      @db.Uuid
+  run          Run         @relation(fields: [runId], references: [id])
+  position     Int
+  outcome      StepOutcome
+  casePosition Int         @default(0)
+  stepPosition Int         @default(0)
+  action       String      @default("quote")
+  durationMs   Int         @default(0)
+  expected     Json
+  observed     Json
+  error        String?
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@unique([runId, position])
+}
+
+model Artifact {
+  id           String   @id @default(uuid()) @db.Uuid
+  runId        String   @db.Uuid
+  run          Run      @relation(fields: [runId], references: [id])
+  casePosition Int
+  expiresAt    DateTime @db.Timestamptz(3)
+
+  @@unique([runId, casePosition])
+  @@index([expiresAt])
+}
+
+model CaseResult {
+  id         String  @id @default(uuid()) @db.Uuid
+  runId      String  @db.Uuid
+  run        Run     @relation(fields: [runId], references: [id])
+  position   Int
+  outcome    Outcome
+  durationMs Int
+  error      String?
 
   @@unique([runId, position])
 }

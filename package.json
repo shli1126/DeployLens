@@ -18,7 +18,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "verify:p1": "tsx --env-file=.env scripts/verify-p1.ts",
     "test:ui": "playwright test",
-    "format": "prettier --write \"apps/**/*.{ts,tsx,json,html,css,md}\" \"packages/**/*.{ts,json}\" \"scripts/**/*.{ts,mjs}\" \"tests/**/*.ts\" \"docs/**/*.md\" \"infra/**/*.md\" README.md package.json tsconfig*.json *.config.ts eslint.config.js compose.yaml pnpm-workspace.yaml"
+    "format": "prettier --write \"apps/**/*.{ts,tsx,json,html,css,md}\" \"packages/**/*.{ts,json}\" \"scripts/**/*.{ts,mjs}\" \"tests/**/*.ts\" \"docs/**/*.md\" \"infra/**/*.md\" README.md package.json tsconfig*.json *.config.ts eslint.config.js compose.yaml pnpm-workspace.yaml",
+    "verify:p2": "tsx --env-file=.env scripts/verify-p2.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",
@@ -27,11 +28,11 @@
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "react-router-dom": "7.9.4",
-    "zod": "3.25.76"
+    "zod": "3.25.76",
+    "@playwright/test": "1.56.1"
   },
   "devDependencies": {
     "@eslint/js": "9.38.0",
-    "@playwright/test": "1.56.1",
     "@types/express": "5.0.3",
     "@types/node": "22.18.10",
     "@types/react": "19.1.16",

@@ -1,16 +1,19 @@
 import {
-  stepsSchema,
+  suiteDefinitionSchema,
   type RunInput,
 } from "../../../../packages/contracts/src/index.js";
 import {
-  executeQuote,
+  executeSuite,
   targets,
 } from "../../../../packages/runner/src/index.js";
 
+import { storeEvidence, removeEvidence } from "./artifacts.service.js";
 import { db } from "../lib/prisma.js";
 
 const includeResults = {
   results: { orderBy: { position: "asc" as const } },
+  cases: { orderBy: { position: "asc" as const } },
+  artifacts: { orderBy: { casePosition: "asc" as const } },
 };
 
 export async function createRun(input: RunInput) {
@@ -30,23 +33,31 @@ export async function createRun(input: RunInput) {
   ) {
     return null;
   }
-  const steps = stepsSchema.parse(version.steps);
+  const steps = suiteDefinitionSchema.parse(version.steps);
   const createdAt = new Date();
-  const result = await executeQuote(targetId, steps[0]);
-  return db.run.create({
-    data: {
-      projectId: target.projectId,
-      suiteVersionId,
-      targetId,
-      buildLabel: target.buildLabel,
-      expectedSteps: steps,
-      createdAt,
-      durationMs: Date.now() - createdAt.getTime(),
-      outcome: result.outcome,
-      results: { create: result },
-    },
-    include: includeResults,
-  });
+  const execution = await executeSuite(targetId, steps);
+  const artifacts = await storeEvidence(execution.evidence);
+  try {
+    return await db.run.create({
+      data: {
+        projectId: target.projectId,
+        suiteVersionId,
+        targetId,
+        buildLabel: target.buildLabel,
+        expectedSteps: steps,
+        createdAt,
+        durationMs: Date.now() - createdAt.getTime(),
+        outcome: execution.outcome,
+        results: { create: execution.results },
+        artifacts: { create: artifacts },
+        cases: { create: execution.cases },
+      },
+      include: includeResults,
+    });
+  } catch (error) {
+    await removeEvidence(artifacts.map((artifact) => artifact.id));
+    throw error;
+  }
 }
 
 export async function listProjectRuns(projectId: string) {
